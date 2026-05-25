@@ -1,0 +1,223 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+#wrap{display:flex;flex-direction:column;border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);overflow:hidden;background:var(--color-background-primary)}
+#toolbar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:0.5px solid var(--color-border-tertiary);flex-wrap:wrap}
+#stats{font-size:13px;color:var(--color-text-secondary);white-space:nowrap}
+.sw{position:relative;flex:1;min-width:140px}
+.sw i{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:14px;color:var(--color-text-tertiary);pointer-events:none}
+input[type=search]{width:100%;padding:5px 8px 5px 27px;font-size:13px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-secondary);color:var(--color-text-primary)}
+#rbtn{font-size:12px;padding:5px 10px;white-space:nowrap;color:var(--color-text-secondary);border-radius:var(--border-radius-md);cursor:pointer;border:0.5px solid var(--color-border-secondary);background:transparent}
+#rbtn:hover{background:var(--color-background-secondary)}
+#main{display:flex;height:520px}
+#map{flex:1;position:relative;overflow:hidden}
+#panel{width:220px;min-width:220px;overflow-y:auto;border-left:0.5px solid var(--color-border-tertiary)}
+.pitem{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:0.5px solid var(--color-border-tertiary);cursor:pointer;transition:background 0.1s}
+.pitem:hover{background:var(--color-background-secondary)}
+.pcb{width:16px;height:16px;min-width:16px;border-radius:3px;border:1.5px solid var(--color-border-secondary);display:flex;align-items:center;justify-content:center;margin-top:2px;background:var(--color-background-primary);flex-shrink:0}
+.pcb.chk{background:var(--color-background-success);border-color:var(--color-border-success)}
+.pcb i{font-size:11px;color:var(--color-text-success)}
+.paddr{font-size:12px;font-weight:500;color:var(--color-text-primary);line-height:1.3}
+.pissue{font-size:11px;color:var(--color-text-secondary);line-height:1.3;margin-top:1px}
+.done-hdr{padding:5px 10px;font-size:11px;color:var(--color-text-tertiary);border-bottom:0.5px solid var(--color-border-tertiary);background:var(--color-background-secondary)}
+.pitem.done .paddr,.pitem.done .pissue{opacity:0.4;text-decoration:line-through}
+.legend{display:flex;align-items:center;gap:14px;padding:7px 12px;border-top:0.5px solid var(--color-border-tertiary);font-size:11px;color:var(--color-text-secondary)}
+.ld{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:middle}
+#tooltip{position:absolute;background:var(--color-background-primary);border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:7px 10px;font-size:12px;pointer-events:none;z-index:1000;display:none;max-width:200px;box-shadow:0 2px 8px rgba(0,0,0,0.12)}
+</style>
+
+<h2 class="sr-only">Whakatane service request map — tick list items to mark complete and remove from map</h2>
+<div id="wrap">
+  <div id="toolbar">
+    <span id="stats"></span>
+    <div class="sw"><i class="ti ti-search" aria-hidden="true"></i><input type="search" id="search" placeholder="Search…" oninput="applyFilter()"></div>
+    <button id="rbtn" onclick="resetAll()"><i class="ti ti-refresh" aria-hidden="true" style="font-size:13px;vertical-align:-1px;margin-right:3px"></i>Restore all</button>
+  </div>
+  <div id="main">
+    <div id="map">
+      <div id="tooltip"></div>
+    </div>
+    <div id="panel"></div>
+  </div>
+  <div class="legend">
+    <span><span class="ld" style="background:#e53935"></span>Pending</span>
+    <span><span class="ld" style="background:#43a047"></span>Completed</span>
+    <span style="color:var(--color-text-tertiary);margin-left:auto">Tick list to mark complete</span>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script>
+const DATA = [
+  {id:"sr11214",addr:"197 The Strand",issue:"Missing paver",sr:"SR.11214",lat:-37.952127,lng:176.994402},
+  {id:"sr11216",addr:"207 The Strand",issue:"Trip hazard",sr:"SR.11216",lat:-37.952236,lng:176.994001},
+  {id:"sr8741",addr:"252 The Strand",issue:"Footpath hole",sr:"SR.8741",lat:-37.952055,lng:176.992897},
+  {id:"sr11274",addr:"21 Boon Street",issue:"Trip hazard",sr:"SR.11274",lat:-37.952814,lng:176.994839},
+  {id:"sr10377",addr:"14 Commerce Street",issue:"Message boards",sr:"SR.10377",lat:-37.952699,lng:176.995565},
+  {id:"sr10811",addr:"2B Commerce Street",issue:"Cobblestone hole",sr:"SR.10811",lat:-37.951882,lng:176.995967},
+  {id:"sr10569",addr:"37 Muriwai Drive",issue:"Fallen tree overhanging footpath",sr:"SR.10569",lat:-37.948437,lng:177.008548},
+  {id:"sr11253",addr:"56 McGarvey Road",issue:"Pothole on footpath",sr:"SR.11253",lat:-37.953882,lng:176.986457},
+  {id:"sr10930",addr:"5 Arawa Road",issue:"Road closed/water issues",sr:"SR.10930",lat:-37.976582,lng:176.985178},
+  {id:"sr10412",addr:"90A Peace Street",issue:"Lifted footpath/tree root",sr:"SR.10412",lat:-37.953598,lng:176.982011},
+  {id:"sr6701",addr:"1A McGarvey Road",issue:"Misaligned pavers",sr:"SR.6701",lat:-37.949572,lng:176.986945},
+  {id:"sr10820",addr:"86 Victoria Avenue",issue:"Blocked drain",sr:"SR.10820",lat:-37.959531,lng:176.973903},
+  {id:"sr11518",addr:"8 Natana Place",issue:"Cracked driveway/footpath",sr:"SR.11518",lat:-37.952888,lng:176.980582},
+  {id:"sr10024",addr:"65B Bridge Street",issue:"Road markings worn",sr:"SR.10024",lat:-37.969353,lng:176.974997},
+  {id:"sr9451",addr:"41 Stewart Street",issue:"Footpath depression",sr:"SR.9451",lat:-37.963957,lng:176.977626},
+  {id:"sr9633",addr:"8 Hikurangi Street",issue:"Trip hazard/tree root",sr:"SR.9633",lat:-37.957158,lng:176.979810},
+  {id:"sr10382",addr:"210 James Street",issue:"Tree cleanup",sr:"SR.10382",lat:-37.960550,lng:176.960459},
+  {id:"sr11549",addr:"11 James Street",issue:"Uneven cobbles",sr:"SR.11549",lat:-37.961941,lng:176.981257},
+  {id:"sr11288",addr:"76 Henderson Street",issue:"Tree root lifting footpath",sr:"SR.11288",lat:-37.959546,lng:176.963534},
+  {id:"sr8241",addr:"72 Henderson Street",issue:"Footpath repair",sr:"SR.8241",lat:-37.959461,lng:176.963907},
+  {id:"sr10797",addr:"46A Awatapu Drive",issue:"Graffiti/tagging",sr:"SR.10797",lat:-37.966815,lng:176.966960},
+  {id:"sr10759",addr:"35 Ratima Place",issue:"Graffiti/tagging",sr:"SR.10759",lat:-37.964270,lng:176.967622},
+  {id:"sr10839",addr:"23 Keepa Road",issue:"Footpath link needed",sr:"SR.10839",lat:-37.952516,lng:176.972361},
+  {id:"sr9365",addr:"112 Keepa Road",issue:"Bike/footpath quality issues",sr:"SR.9365",lat:-37.946332,lng:176.978395},
+  {id:"sr11143",addr:"2 Keepa Road",issue:"Rough footpath",sr:"SR.11143",lat:-37.954083,lng:176.971170},
+  {id:"sr8736",addr:"48 Paroa Road, Awakeri",issue:"Surface flooding",sr:"SR.8736/8906",lat:-37.952435,lng:176.941136},
+  {id:"sr10029",addr:"320 Paroa Road, Poroporo",issue:"Logging truck safety",sr:"SR.10029",lat:-37.969752,lng:176.961621},
+  {id:"sr7136",addr:"98 Robins Road, Thornton",issue:"Fence damage",sr:"SR.7136",lat:-37.921469,lng:176.852198},
+  {id:"sr9906",addr:"Keepa Rd area",issue:"Potholes",sr:"SR.9906",lat:-37.950000,lng:176.974000},
+  {id:"sr3869",addr:"41 Ohuirehe Road",issue:"Quad bike access/fence erosion",sr:"SR.3869",lat:-37.935506,lng:176.977894},
+  {id:"sr10798",addr:"45 Huna Road",issue:"Flooding/tree planting",sr:"SR.10798",lat:-37.945782,lng:176.944302},
+  {id:"sr10860",addr:"1/77R Bunyan Road",issue:"Footpath obstruction",sr:"SR.10860",lat:-37.941168,lng:176.983576},
+  {id:"sr8304",addr:"9 Tawa Street, Edgecumbe",issue:"Blocked drain/flooding",sr:"SR.8304",lat:-37.977045,lng:176.827465},
+  {id:"sr8597",addr:"24 Bridge Street",issue:"Footpath cracking/lifting",sr:"SR.8597/10599",lat:-37.968817,lng:176.979989},
+  {id:"sr10434",addr:"124 Paul Road, Te Teko",issue:"Road tar seal damage",sr:"SR.10434",lat:-38.033554,lng:176.838552},
+  {id:"sr11412",addr:"2009 State Hwy 30, Te Teko",issue:"Overgrown footpath/vegetation",sr:"SR.11412",lat:-38.038012,lng:176.806553},
+  {id:"sr10909",addr:"113 Moody Road",issue:"Tree removal for fence",sr:"SR.10909",lat:-37.960000,lng:176.992000},
+  {id:"sr10373",addr:"7 McIvor Road",issue:"Blocked culvert",sr:"SR.10373",lat:-37.958000,lng:176.990000},
+  {id:"sr11213",addr:"Heale St & Mair St",issue:"Footpath subsidence",sr:"SR.11213",lat:-37.955000,lng:176.988000},
+  {id:"sr8045",addr:"256 Awaiti North Road",issue:"Potholes/road damage",sr:"SR.8045",lat:-37.944000,lng:176.958000},
+  {id:"sr8143",addr:"1 Seaview Road",issue:"Dead tree removal",sr:"SR.8143",lat:-37.952035,lng:176.999123},
+  {id:"sr2273",addr:"109 Burma Road",issue:"Rotten tree on bike track",sr:"SR.2273",lat:-37.975074,lng:177.022600},
+  {id:"sr9888",addr:"1Z Foxglove Drive",issue:"Tree branches fallen",sr:"SR.9888",lat:-37.967930,lng:177.011000},
+  {id:"sr9892",addr:"1 Foxglove Drive",issue:"Fallen branches & slip",sr:"SR.9892/9998",lat:-37.967921,lng:177.010909},
+  {id:"sr11065",addr:"6 Hoterini Street, Ohope",issue:"Footpath repair",sr:"SR.11065",lat:-37.978355,lng:177.087975},
+];
+
+const KEY = "whakatane_sr_done_v4";
+let done = new Set();
+let filter = "";
+let leafletMap = null;
+let markers = {};
+const tip = document.getElementById("tooltip");
+
+function makeIcon(isDone) {
+  const color = isDone ? "#43a047" : "#e53935";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32">
+    <path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" fill="${color}" stroke="white" stroke-width="1.5"/>
+    <circle cx="12" cy="12" r="5" fill="white" opacity="0.9"/>
+  </svg>`;
+  return L.divIcon({
+    html: svg,
+    className: "",
+    iconSize: [24, 32],
+    iconAnchor: [12, 32],
+    popupAnchor: [0, -34]
+  });
+}
+
+async function loadDone() {
+  try {
+    const r = await window.storage.get(KEY);
+    if (r && r.value) done = new Set(JSON.parse(r.value));
+  } catch(e) {}
+  initMap();
+  renderPanel();
+  updateStats();
+}
+
+async function saveDone() {
+  try { await window.storage.set(KEY, JSON.stringify([...done])); } catch(e) {}
+}
+
+function initMap() {
+  if (leafletMap) { leafletMap.remove(); leafletMap = null; markers = {}; }
+  leafletMap = L.map("map", {zoomControl: true}).setView([-37.962, 176.960], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 19
+  }).addTo(leafletMap);
+
+  DATA.forEach(d => {
+    const m = L.marker([d.lat, d.lng], {icon: makeIcon(done.has(d.id))})
+      .addTo(leafletMap)
+      .bindPopup(`<b style="font-size:13px">${d.addr}</b><br><span style="font-size:12px;color:#555">${d.issue}</span><br><span style="font-size:11px;color:#888">${d.sr}</span>`);
+    if (done.has(d.id)) leafletMap.removeLayer(m);
+    markers[d.id] = m;
+  });
+}
+
+function toggle(id) {
+  if (done.has(id)) {
+    done.delete(id);
+    if (markers[id]) {
+      markers[id].setIcon(makeIcon(false));
+      markers[id].addTo(leafletMap);
+    }
+  } else {
+    done.add(id);
+    if (markers[id]) leafletMap.removeLayer(markers[id]);
+  }
+  saveDone();
+  renderPanel();
+  updateStats();
+}
+
+function resetAll() {
+  done.clear();
+  saveDone();
+  DATA.forEach(d => {
+    if (markers[d.id]) {
+      markers[d.id].setIcon(makeIcon(false));
+      markers[d.id].addTo(leafletMap);
+    }
+  });
+  renderPanel();
+  updateStats();
+}
+
+function applyFilter() {
+  filter = document.getElementById("search").value.toLowerCase();
+  DATA.forEach(d => {
+    if (!markers[d.id] || done.has(d.id)) return;
+    const match = !filter || d.addr.toLowerCase().includes(filter) || d.issue.toLowerCase().includes(filter) || d.sr.toLowerCase().includes(filter);
+    if (match) markers[d.id].addTo(leafletMap);
+    else leafletMap.removeLayer(markers[d.id]);
+  });
+  renderPanel();
+}
+
+function updateStats() {
+  document.getElementById("stats").textContent = `${DATA.length - done.size} remaining · ${done.size} completed`;
+}
+
+function renderPanel() {
+  const q = filter;
+  const pending = DATA.filter(d => !done.has(d.id) && (!q || d.addr.toLowerCase().includes(q) || d.issue.toLowerCase().includes(q) || d.sr.toLowerCase().includes(q)));
+  const completed = DATA.filter(d => done.has(d.id));
+  let html = "";
+  pending.forEach(d => {
+    html += `<div class="pitem" onclick="toggle('${d.id}')">
+      <div class="pcb"></div>
+      <div><div class="paddr">${d.addr}</div><div class="pissue">${d.issue}</div></div>
+    </div>`;
+  });
+  if (completed.length) {
+    html += `<div class="done-hdr">Completed (${completed.length})</div>`;
+    completed.forEach(d => {
+      html += `<div class="pitem done" onclick="toggle('${d.id}')">
+        <div class="pcb chk"><i class="ti ti-check"></i></div>
+        <div><div class="paddr">${d.addr}</div><div class="pissue">${d.issue}</div></div>
+      </div>`;
+    });
+  }
+  if (!html) html = `<div style="padding:1.5rem;text-align:center;font-size:13px;color:var(--color-text-secondary)">All done!</div>`;
+  document.getElementById("panel").innerHTML = html;
+}
+
+loadDone();
+</script>
